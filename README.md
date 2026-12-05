@@ -46,7 +46,7 @@ Claude: Imports stems from Suno, polishes per-stem
 Concept to released album, from the terminal. Connect Suno's own MCP server and generation happens there too — and you still listen to every take before it's approved.
 
 > [!WARNING]
-> [Suno's MCP server](https://suno.com/mcp) is an invite-only beta: you can connect it only once Suno has invited you. Without it, the rest of the plugin works the same, and you paste the lyrics and style prompt into suno.com as before. Suno is also updating the server constantly, so the skills that use it (`generate`, `listen`, `check-take`, `edit-take`, `extend-take`, `sound-effects`, `suno-voice` and `import-audio --from-suno`) may break without warning until Suno officially releases it.
+> [Suno's MCP server](https://suno.com/mcp) is available on every Suno plan, and songs made through it use your plan's credits. Visuals (album art, lyric videos, promo clips and music videos) need a paid Suno plan, and some AI apps only let you add a connector on one of their own paid plans. Without the server, the rest of the plugin works the same, and you paste the lyrics and style prompt into suno.com as before. Suno still adds tools and changes their arguments, so if one of the skills that use it (`generate`, `listen`, `check-take`, `edit-take`, `extend-take`, `sound-effects`, `suno-voice`, `lyric-video`, `music-video` and `import-audio --from-suno`) misbehaves after a Suno update, [open an issue](https://github.com/bitwize-music-studio/claude-ai-music-skills/issues).
 
 ---
 
@@ -63,23 +63,26 @@ Then run `/bitwize-music:setup` to detect your environment and install dependenc
 
 ### OpenAI Codex (experimental)
 
-Codex can install the plugin from this repository too:
+Install the plugin from GitHub.
 
 ```bash
 codex plugin marketplace add bitwize-music-studio/claude-ai-music-skills
 codex plugin add bitwize-music@bitwize-music
 ```
 
-All 61 skills load, and the MCP server runs from the same `~/.bitwize-music/venv` that Claude Code uses, on macOS, Linux and Windows. The `setup` skill still assumes Claude Code, so if you haven't set the plugin up there, create the venv by hand (Python 3.11+):
+For a local checkout, pass its absolute path to `codex plugin marketplace add`,
+then run the same `codex plugin add` command.
 
-```bash
-python3 -m venv ~/.bitwize-music/venv
-~/.bitwize-music/venv/bin/python -m pip install -r https://raw.githubusercontent.com/bitwize-music-studio/claude-ai-music-skills/main/requirements.txt
-```
+In a new Codex session, run `$bitwize-music:setup`, then
+`$bitwize-music:configure` to set your artist name and workspace paths.
+Both skills are also in the skill picker. Setup uses the installed plugin's
+requirements and the Python 3.11+ venv shared with Claude Code at
+`~/.bitwize-music/venv`.
+See the [runtime guide](reference/runtime-compatibility.md) for setup paths
+and MCP checks.
 
-On Windows (cmd), run `python -m venv %USERPROFILE%\.bitwize-music\venv`, then `%USERPROFILE%\.bitwize-music\venv\Scripts\python.exe -m pip install -r` with the same URL.
-
-So far Codex support covers discovery and the MCP tools, and many skills still assume Claude Code. [#548](https://github.com/bitwize-music-studio/claude-ai-music-skills/issues/548) tracks the rest.
+[#548](https://github.com/bitwize-music-studio/claude-ai-music-skills/issues/548)
+tracks Codex support for the plugin.
 
 ---
 
@@ -87,11 +90,16 @@ So far Codex support covers discovery and the MCP tools, and many skills still a
 
 This is where the engineering lives. The plugin is a case study in how far you can push Claude Code's plugin system.
 
-### Skill System (61 Skills)
+### Skill System (63 Skills)
 
 Each skill is a self-contained markdown file with a YAML frontmatter that declares its model, description, and when it should activate. Skills range from simple clipboard operations to multi-step creative workflows. Claude routes to skills automatically based on context, or you invoke them directly with `/bitwize-music:<name>`.
 
 The lyric-writer knows prosody rules, rhyme scheme analysis, and Suno's pronunciation quirks. The mastering-engineer knows loudness targets per platform and genre-specific EQ curves. The researcher coordinates parallel sub-agents across 10 domain specializations.
+
+In Codex, run `$bitwize-music:session-start` when you open your music
+workspace. Use `$bitwize-music:resume my-album` to resume a named album, or
+omit the name to use the saved session. Both skills read the installed
+[plugin rules](reference/plugin-rules.md) and your workspace overrides.
 
 See [docs/skills.md](docs/skills.md) for the full reference.
 
@@ -166,7 +174,7 @@ config/              Example config and setup docs
 
 | Topic | Location |
 |-------|----------|
-| All 61 skills | [docs/skills.md](docs/skills.md) |
+| All 63 skills | [docs/skills.md](docs/skills.md) |
 | Configuration | [docs/configuration.md](docs/configuration.md) |
 | Troubleshooting | [docs/troubleshooting.md](docs/troubleshooting.md) |
 | Changelog | [CHANGELOG.md](CHANGELOG.md) |
@@ -192,6 +200,7 @@ config/              Example config and setup docs
 <a href="https://github.com/medinabestari"><img src="https://images.weserv.nl/?url=github.com/medinabestari.png&h=60&w=60&fit=cover&mask=circle" width="60" height="60" alt="@medinabestari"></a>
 <a href="https://github.com/cbrahms"><img src="https://images.weserv.nl/?url=github.com/cbrahms.png&h=60&w=60&fit=cover&mask=circle" width="60" height="60" alt="@cbrahms"></a>
 <a href="https://github.com/wufei-png"><img src="https://images.weserv.nl/?url=github.com/wufei-png.png&h=60&w=60&fit=cover&mask=circle" width="60" height="60" alt="@wufei-png"></a>
+<a href="https://github.com/divya0795"><img src="https://images.weserv.nl/?url=github.com/divya0795.png&h=60&w=60&fit=cover&mask=circle" width="60" height="60" alt="@divya0795"></a>
 
 If you make something with this, I'd genuinely love to hear it — [@bitwizemusic](https://x.com/bitwizemusic) on X, [join the Discord](https://discord.gg/dMURByGF), or [open a discussion](https://github.com/bitwize-music-studio/claude-ai-music-skills/discussions).
 

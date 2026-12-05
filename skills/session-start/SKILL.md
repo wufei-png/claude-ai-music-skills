@@ -17,6 +17,9 @@ allowed-tools:
 
 Run the full session start procedure and report project status to the user.
 
+In Codex, read [codex.md](codex.md) from this skill's installed directory
+and follow its instructions for the steps it names.
+
 ---
 
 # Session Start Skill
@@ -89,14 +92,17 @@ Read `paths.overrides` from config (default: `{content_root}/overrides`):
 - Check for `{overrides}/pronunciation-guide.md` — note if found
 - Skip silently if missing (overrides are optional)
 
-## Step 4: Load State Cache
+## Step 4: Load State
 
-Read `~/.bitwize-music/cache/state.json`:
+Query state through the MCP tools rather than reading files:
 
-- If missing, corrupted, schema mismatch, or config changed: rebuild via MCP
-  ```
-  rebuild_state()
-  ```
+- `get_config` — confirm the config loaded
+- `list_albums` — album statuses
+- `get_ideas` — idea counts
+- `get_pending_verifications(summary_only=True)` — pending source verifications (count only)
+- `get_session` — the last session's context
+
+If a tool reports a missing or stale cache (or the cache is corrupted, has a schema mismatch, or the config changed), rebuild it with `rebuild_state()` and query again. Only when the MCP server is unavailable, read `~/.bitwize-music/cache/state.json` directly.
 
 ## Step 4.5: Check for Plugin Upgrades
 
@@ -106,18 +112,30 @@ migrations were processed — distinct from `plugin_version`, which only records
 the installed version for display) and returns the pending notes already
 parsed and sorted.
 
-1. **If `pending` is empty** (`reason: "current"`, or `reason: "unknown"` when the
-   installed version can't be read from plugin.json): No action needed.
+1. **If `pending` and `malformed` are both empty** (`reason: "current"`, or
+   `reason: "unknown"` when the installed version can't be read from
+   plugin.json): No action needed.
 2. **If `pending` is non-empty** (`reason: "upgrade"` or `"untracked"`): For each
    migration, process its `actions` in order:
    - `auto`: Execute silently (run `check` first — skip if it returns 0)
    - `action`: Show description, ask the user to confirm before executing
    - `info`: Display to the user
    - `manual`: Show the instruction to the user
-3. **After processing all notes**, call `acknowledge_migrations` (no argument
+3. **If `malformed` is non-empty**: those upgrade notes could not be parsed, so
+   their actions are not in `pending`. Show each one to the user, never skip it
+   silently:
+   ```
+   ⚠️ Upgrade note {file} could not be read: {reason}
+      Its upgrade actions were not run. Open {path} and follow it by hand,
+      and report the broken note to the plugin's maintainers.
+   ```
+   Ask the user before acknowledging while any are listed: acknowledging
+   stops them surfacing.
+4. **After processing all notes**, call `acknowledge_migrations` (no argument
    acknowledges everything up to the installed version) so the same notes do
    not surface again next session.
-4. Report: "Upgraded to Y" with a summary of the actions taken.
+5. Report: "Upgraded to Y" with a summary of the actions taken, and any
+   malformed notes.
 
 > `reason: "untracked"` means the state predates migration tracking; the full
 > backlog up to the installed version is surfaced once, then cleared by
@@ -131,25 +149,25 @@ Skill model checking is no longer part of session start. Skills use tier aliases
 
 ## Step 6: Report From State Cache
 
-Using data from `state.json`, report:
+Using the results of Step 4, report:
 
 ### Album Ideas
-From `state.ideas.counts` — show count by status (Pending, In Progress, etc.)
+From `get_ideas` — show count by status (Pending, In Progress, etc.)
 
 ### In-Progress Albums
-Filter `state.albums` for status: "In Progress", "Research Complete", "Complete"
+From `list_albums`, the albums with status "In Progress", "Research Complete" or "Complete"
 
 For each, show:
 - Album name, genre, status
-- Track progress (completed/total)
+- Track progress (completed/total; completed = Final, as `tracks_completed` counts it)
 
 ### Pending Source Verifications
-From `state.albums` — find tracks where `sources_verified` is "Pending"
+From `get_pending_verifications(summary_only=True)`
 
 If any found, warn: "These tracks have unverified sources — generation is blocked until verified."
 
 ### Last Session Context
-From `state.session`:
+From `get_session`:
 - Last album worked on
 - Last phase
 - Pending actions
@@ -165,7 +183,7 @@ Based on state, show ONE relevant tip:
 | In-progress albums exist | "Resume where you left off: `/bitwize-music:resume <album-name>`" |
 | Overrides loaded | "Custom overrides loaded from {overrides}/" |
 | Overrides missing | "Customize your workflow with override files — see `/reference/overrides/`" |
-| Pending verifications | "Source verification needed before generation can proceed" |
+| Pending verifications | "Source verification needed before generation can proceed — run `/bitwize-music:verify-sources`" |
 
 Also show one random general tip (rotate through these):
 - "Ask 'what should I do next?' for workflow guidance"
