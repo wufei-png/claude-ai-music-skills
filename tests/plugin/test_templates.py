@@ -37,7 +37,7 @@ class TestTemplateExistence:
             ref for ref in set(template_refs)
             if not (templates_dir / ref).exists()
         ]
-        assert not missing, f"Templates referenced in CLAUDE.md but missing: {missing}"
+        assert not missing, f"Templates referenced in AGENTS.md / reference/plugin-rules.md but missing: {missing}"
 
 
 class TestTrackTemplate:
@@ -358,10 +358,10 @@ class TestTrackTemplateInstrumental:
 
 
 class TestTrackTemplateGenerationSettings:
-    """The Generation Settings table ships with the v6 defaults the gate expects."""
+    """The Generation Settings table ships with the v6.1 defaults the gate expects."""
 
     @pytest.mark.parametrize("row", [
-        '| **Model** | v6 |',
+        '| **Model** | v6.1 |',
         '| **Variety** | Off |',
         '| **Max Mode** | On |',
         '| **Duration** | Auto |',

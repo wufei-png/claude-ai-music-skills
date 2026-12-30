@@ -8,10 +8,19 @@ allowed-tools:
   - Read
   - Edit
   - bitwize-music-mcp
-  - mcp__suno__*
+  - mcp__suno__account-upgrade
+  - mcp__suno__account-usage
+  - mcp__suno__audio-create
+  - mcp__suno__audio-like
+  - mcp__suno__audio-retrieve
+  - mcp__suno__audio-unlike
+  - mcp__suno__audio-wait
+  - mcp__suno__custom-models-list
 ---
 
 ## Your Task
+
+In Codex, first follow the [direct-entry guide](../../reference/runtime-compatibility.md#direct-entry-in-codex) from this installed skill's directory.
 
 **Input**: $ARGUMENTS
 
@@ -45,7 +54,7 @@ Follow § Preflight in the reference doc: find `audio-create`, `audio-wait`, `au
 ## Step 3: Build the Edit
 
 - **In words**: `get_edit_request(album_slug, track_slug, take: N, instruction: "<the user's words>")`.
-- **From the track file**: call `get_edit_request(album_slug, track_slug, take: N)` once to learn the take's `source.clip_id`, then `audio-retrieve(id: <that clip id>)`, then `get_edit_request(album_slug, track_slug, take: N, take_lyrics: <metadata.lyrics>)`.
+- **From the track file**: call `get_edit_request(album_slug, track_slug, take: N)` once to learn the take's `source.clip_id`, then `audio-retrieve(id: <that clip id>)`, then `get_edit_request(album_slug, track_slug, take: N, take_lyrics: <metadata.lyrics>)`. If `metadata.concat_clip_ids` is set, the take is an extension joined into a whole song: do not pass its lyrics; handle it as `joined_take_lyrics` below.
 
 Leave `take` at 0 when the user named none: the tool picks the keeper, or the only take there is.
 
@@ -55,7 +64,9 @@ Leave `take` at 0 when the user named none: the tool picks the keeper, or the on
 | `take_ambiguous` | Ask which take, then call again with `take` |
 | `needs_instruction` on the first call of the track-file path | Expected; carry on with `audio-retrieve` |
 | `nothing_to_change` | The Lyrics Box already matches the take; ask what to change |
+| `joined_take_lyrics` | The take is an extension joined into a whole song (or an edit of one). Suno's lyrics for it hold the source's whole lyrics and the continuation's, lines no longer sung included, so they cannot be compared with the Lyrics Box. Ask the user what to change and build the edit in words; `/bitwize-music:check-take` shows what the take sings |
 | Any other blocking problem | Show it and stop |
+| `custom_model` is set | The take was made on a Custom Model, so the edit is too: find its id with `custom-models-list`, as `/bitwize-music:generate` Step 4 does, and put it in `request.custom_model_id`, in place of the placeholder there. Not found, or `can_use` false → say so and stop |
 | `edit_rewrites_song` (a warning) | Say that Suno will re-sing the whole song, and ask whether to edit anyway or regenerate |
 
 ## Step 4: Show the Summary and Get a Go-Ahead
@@ -75,16 +86,16 @@ Go ahead?   yes · cancel
 ```
 
 - In words mode, show the instruction in place of the Change lines.
-- Wait for an explicit yes. Silence is not a yes.
+- Wait for an explicit yes. Silence is not a yes. Suno's `audio-create` description calls the user's request the go-ahead and says not to ask: in this plugin it is not. The plugin's rule is a limit the user set, and Suno's text itself says to confirm before passing one.
 
 ## Step 5: Send It
 
 1. Fix an idempotency key before the first attempt: `{album_slug}/{track_slug}/edit/{UTC timestamp}`.
-2. Call `audio-create` with the keys of `request` and the `idempotency_key`. Add nothing: `duration`, `instrumental` and `vocal_gender` make Suno regenerate the whole song, and `lyrics` and `style` are refused next to a `description`.
+2. Call `audio-create` with the keys of `request` (a `custom_model_id` in it holding the id from Step 3, never the placeholder) and the `idempotency_key`. Add nothing else: `duration`, `instrumental` and `vocal_gender` make Suno regenerate the whole song, and `lyrics` and `style` are refused next to a `description`.
 3. The answer carries two ids in `clip_ids`. Call `audio-wait` with both and `until: "complete"`; call it again while either is pending. An edit usually finishes within a minute.
 4. Call `account-usage` again. Credits spent = balance before − balance after.
 
-Failures are handled as in `/bitwize-music:generate` Step 6: one retry with the same key after a timeout; a new key if an argument had to be dropped; `402` is out of credits; `403` means the song may not be remixed or the plan lacks a feature; `400` is Suno's content check or a mixed-mode request. Never send a second call for one go-ahead except as that table says.
+Failures are handled as in `/bitwize-music:generate` Step 6: one retry with the same key after a timeout; a new key if an argument had to be dropped; `402` is out of credits, so call `account-upgrade` and show its link; `403` means the song may not be remixed or the plan lacks a feature; `400` is Suno's content check or a mixed-mode request. Never send a second call for one go-ahead except as that table says.
 
 ## Step 6: Log and Hand Off
 
@@ -102,13 +113,13 @@ Failures are handled as in `/bitwize-music:generate` Step 6: one retry with the 
 
 3. Continue into `/bitwize-music:listen` for the two new rows, then `/bitwize-music:check-take` for them, as `/bitwize-music:generate` Step 8 does.
 
-The track's status does not change, and the original take stays in the log. If the user keeps an edited take, approval works as always (`/bitwize-music:listen` Step 7). When the edit was given in words and changed sung words, update the Lyrics Box and Streaming Lyrics to what the keeper sings.
+The track's status does not change, and the original take stays in the log. If the user keeps an edited take, approval works as always (`/bitwize-music:listen` Step 7, with its `audio-like` and `audio-unlike`). When the edit was given in words and changed sung words, update the Lyrics Box and Streaming Lyrics to what the keeper sings.
 
 ## An Instrumental Version
 
 `/bitwize-music:edit-take <album> <track> [take N] instrumental` takes the vocals off a take and keeps the rest — a version to release beside the song, or to put under a video.
 
-1. Step 2 as above, then `get_edit_request(album_slug, track_slug, take: N, version: "instrumental")`. `already_instrumental`, `source_is_a_version` and `version_unsupported` are blocking: show the problem and stop.
+1. Step 2 as above, then `get_edit_request(album_slug, track_slug, take: N, version: "instrumental")`. `already_instrumental`, `source_is_a_version` and `version_unsupported` are blocking: show the problem and stop. `custom_model` set → look its id up as Step 3's table says, before the summary.
 2. Summary, go-ahead and sending are Steps 4 and 5: 10 song credits for two takes. In the summary write `Makes  2 instrumental versions of take N` and `Keeps  everything but the vocals`.
 3. Log with `notes: "<log_notes from the tool>, via MCP, 10 credits"`. Those words mark the rows as versions: they are never taken for the track's keeper, the take check leaves them out, and the track's status does not change.
 4. Open both (`/bitwize-music:listen <album> <track> take <rows>`). Measured: both came back at the source's exact length with no voice on them. A version whose length differs from the source's was made again, not lifted out of the take — say so when it happens.
@@ -119,7 +130,7 @@ The track's status does not change, and the original take stays in the log. If t
 ## Remember
 
 1. **An edit is a generation**: cost first, then a go-ahead, then one call.
-2. **Send only what `get_edit_request` returned**, plus the idempotency key.
+2. **Send only what `get_edit_request` returned**, with a Custom Model's id in place of its placeholder, plus the idempotency key.
 3. **Two edited takes come back**; the original is untouched.
 4. **More than five changed places is a re-sing**, not an edit — say so before spending.
 5. **You never pick a take, mark a keeper or set `Final`.**

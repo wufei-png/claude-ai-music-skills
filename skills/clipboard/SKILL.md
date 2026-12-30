@@ -11,6 +11,8 @@ allowed-tools:
 
 ## Your Task
 
+In Codex, first follow the [direct-entry guide](../../reference/runtime-compatibility.md#direct-entry-in-codex) from this installed skill's directory.
+
 **Input**: $ARGUMENTS
 
 Copy content from track files to the system clipboard for pasting into Suno or other tools.
@@ -178,7 +180,7 @@ Output:
 
 Output:
 ```
-✓ Copied to clipboard: all suno inputs from track 01
+✓ Copied to clipboard: all Suno inputs from track 01
   Album: sample-album
   Track: 01-intro.md
 
@@ -196,7 +198,7 @@ Contents:
 
 Output:
 ```
-✓ Copied to clipboard: suno auto-fill JSON from track 01
+✓ Copied to clipboard: Suno auto-fill JSON from track 01
   Album: sample-album
   Track: 01-intro.md
 

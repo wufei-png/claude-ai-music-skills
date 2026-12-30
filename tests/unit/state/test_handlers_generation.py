@@ -326,15 +326,43 @@ class TestGetGenerationRequest:
         assert result["supported"] is False
         assert "instrumental_mismatch" in _codes(result, "blocking")
 
-    def test_custom_model_is_unsupported(self, album):
+    def test_a_custom_model_goes_out_by_name_for_the_skill_to_find(self, album):
+        # Suno's MCP takes custom_model_id in place of model (2026-11-30); the skill finds
+        # the id with custom-models-list, as it finds a Voice's with voices-list.
         album(settings={"Model": "Custom: bitwize-house"})
         result = _request()
-        assert result["supported"] is False
-        assert "custom_model_unsupported" in _codes(result, "blocking")
+        assert result["supported"] is True
+        assert result["custom_model"] == {"name": "bitwize-house"}
         assert "model" not in result["request"]
+        # The request holds a placeholder where the id goes. Sent as it is, Suno refuses it (a
+        # model that isn't the user's is a 404) and nothing is charged: a forgotten lookup can't
+        # quietly generate on Suno's default model.
+        assert result["request"]["custom_model_id"] == _gen_mod.CUSTOM_MODEL_ID_UNSET
+        assert "custom-models-list" in _gen_mod.CUSTOM_MODEL_ID_UNSET
+        assert not _codes(result, "blocking")
 
-    def test_unrecognized_model_blocks(self, album):
-        album(settings={"Model": "V5"})
+    def test_a_catalog_model_has_no_custom_model(self, album):
+        album(settings={"Model": "v6.1"})
+        result = _request()
+        assert result["custom_model"] is None
+        assert "custom_model_id" not in result["request"]
+
+    def test_custom_with_no_name_is_not_a_model(self, album):
+        album(settings={"Model": "Custom:"})
+        result = _request()
+        assert result["custom_model"] is None
+        assert "model_unrecognized" in _codes(result, "blocking")
+
+    @pytest.mark.parametrize("model", ["v6.1", "V6.1-Wild", "v6", "v6-wild", "v6-mini"])
+    def test_every_catalog_model_goes_out_as_set(self, album, model):
+        album(settings={"Model": model})
+        result = _request()
+        assert result["supported"] is True
+        assert result["request"]["model"] == model.lower()
+
+    @pytest.mark.parametrize("model", ["V5", "v6.2"])
+    def test_unrecognized_model_blocks(self, album, model):
+        album(settings={"Model": model})
         result = _request()
         assert result["supported"] is False
         assert "model_unrecognized" in _codes(result, "blocking")
@@ -360,6 +388,19 @@ class TestGetGenerationRequest:
         result = _request()
         assert result["request"]["duration"] == expected
         assert ("duration_clamped" in _codes(result, "warning")) is warned
+
+    @pytest.mark.parametrize("doc", [
+        "templates/track.md", "skills/suno-engineer/SKILL.md",
+    ])
+    def test_docs_give_the_mcp_duration_range(self, doc):
+        """The docs said 10 s–6:00, which is suno.com's slider; through the MCP
+        server the range is this module's, and 0:10 goes as 0:15 (#683)."""
+        text = (PROJECT_ROOT / doc).read_text(encoding="utf-8")
+        lo, hi = _gen_mod._MIN_DURATION, _gen_mod._MAX_DURATION
+        mcp_range = f"{lo // 60}:{lo % 60:02d}–{hi // 60}:{hi % 60:02d}"
+        assert mcp_range in text
+        assert "0:10–6:00" in text  # suno.com's slider, named as such
+        assert "10 s–6:00" not in text
 
     def test_auto_duration_is_omitted(self, album):
         assert "duration" not in _request()["request"]
@@ -460,6 +501,52 @@ class TestGetGenerationRequest:
         codes = _codes(_request(), "blocking")
         assert "lyrics_too_long" in codes
         assert "style_too_long" in codes
+
+    @pytest.mark.parametrize("extra, blocked", [(-1, False), (0, False), (1, True)])
+    def test_the_title_limit_is_exact(self, album, extra, blocked):
+        """A title one character past Suno's limit must not be sent and spend credits."""
+        title = "t" * (_gen_mod._MAX_TITLE + extra)
+        album.state["albums"]["test-album"]["tracks"]["01-first-track"]["title"] = title
+        result = _request()
+        assert result["request"]["title"] == title
+        assert ("title_too_long" in _codes(result, "blocking")) is blocked
+        assert result["supported"] is not blocked
+
+    @pytest.mark.parametrize("extra, blocked", [(-1, False), (0, False), (1, True)])
+    def test_the_lyrics_limit_is_exact(self, album, extra, blocked):
+        lyrics = "l" * (_gen_mod._MAX_LYRICS + extra)
+        album(lyrics=lyrics)
+        result = _request()
+        assert result["request"]["lyrics"] == lyrics
+        assert ("lyrics_too_long" in _codes(result, "blocking")) is blocked
+        assert result["supported"] is not blocked
+
+    def test_spoken_word_leaves_a_custom_model_out(self, album):
+        _write_with(album, spoken=True, lyrics="[Intro]\nWords.\n[End]",
+                    settings={"Model": "Custom: bitwize-house"})
+        result = _request()
+        assert result["kind"] == "speech"
+        assert result["custom_model"] is None
+        assert any(i["setting"] == "Model" for i in result["ignored"])
+
+    @pytest.mark.parametrize("extra, blocked", [(-1, False), (0, False), (1, True)])
+    def test_the_spoken_script_limit_is_exact(self, album, extra, blocked):
+        script = "s" * (_gen_mod._MAX_LYRICS + extra)
+        _write_with(album, spoken=True, lyrics=f"[Intro]\n{script}\n[End]")
+        result = _request()
+        assert result["kind"] == "speech"
+        assert result["request"]["script"] == script
+        assert ("script_too_long" in _codes(result, "blocking")) is blocked
+        assert result["supported"] is not blocked
+
+    @pytest.mark.parametrize("extra, blocked", [(-1, False), (0, False), (1, True)])
+    def test_the_exclude_styles_limit_is_exact(self, album, extra, blocked):
+        negative = "n" * (_gen_mod._MAX_NEGATIVE_STYLE + extra)
+        album(exclude=negative)
+        result = _request()
+        assert result["request"]["negative_style"] == negative
+        assert ("negative_style_too_long" in _codes(result, "blocking")) is blocked
+        assert result["supported"] is not blocked
 
     def test_unknown_album(self, album):
         result = _request(album_slug="nope")
@@ -611,6 +698,27 @@ class TestLogGeneration:
 
     def test_unknown_track(self, album):
         assert _log(_two_clips(), track_slug="99-missing")["found"] is False
+
+    def test_a_failed_write_is_reported_and_the_file_is_left_alone(self, album, fixed_today, monkeypatch):
+        """The takes were paid for: a log row that could not be written must say so."""
+        def fail(path, text):
+            raise OSError("disk full")
+
+        monkeypatch.setattr(_gen_mod, "atomic_write_text", fail)
+        before = album.path.read_text(encoding="utf-8")
+        entry = album.state["albums"]["test-album"]["tracks"]["01-first-track"]
+        result = _log(_two_clips())
+        assert result == {"error": "Cannot write track file: disk full"}
+        assert album.path.read_text(encoding="utf-8") == before
+        assert "mtime" not in entry
+        _gen_mod.write_state.assert_not_called()
+
+    def test_a_failed_cache_refresh_still_logs_the_takes(self, album, fixed_today):
+        _gen_mod.write_state.side_effect = OSError("state.json is read-only")
+        result = _log(_two_clips())
+        assert result["success"] is True
+        assert [r["row"] for r in result["rows"]] == [1, 2]
+        assert f"[Listen](https://suno.com/song/{CLIP_B})" in album.path.read_text(encoding="utf-8")
 
 
 # ===========================================================================
@@ -1073,6 +1181,50 @@ class TestSetAlbumWorkspace:
         _readme(album, "# Test Album\n\nNo frontmatter here.\n")
         assert "frontmatter" in _set()["error"].lower()
 
+    def test_an_unreadable_readme_is_an_error(self, album):
+        path = _readme(album)
+        path.write_bytes(b"---\ntitle: \"Test \xff Album\"\n---\n")
+        result = _set()
+        assert result["error"].startswith(f"Cannot read {path}:")
+        assert path.read_bytes() == b"---\ntitle: \"Test \xff Album\"\n---\n"
+        assert "suno_workspace" not in album.state["albums"]["test-album"]
+        _gen_mod.write_state.assert_not_called()
+
+    @pytest.mark.parametrize("text, error", [
+        ("# Test Album\n\nNo frontmatter here.\n", "has no YAML frontmatter"),
+        # Already-broken YAML elsewhere in the frontmatter: the edit is refused, not written.
+        ('---\ntitle: "Test Album\ngenres: [electronic\n---\n\n# Test Album\n',
+         "The frontmatter would not parse after the change; nothing written"),
+        # A second block later on would win when parsed, so the new id would not hold.
+        ('---\nsuno_workspace:\n  id: ""\ntitle: "Test Album"\nsuno_workspace:\n  id: "old"\n---\n',
+         "The frontmatter would not parse after the change; nothing written"),
+    ], ids=["no-frontmatter", "invalid-yaml", "duplicate-block"])
+    def test_a_readme_that_cannot_take_the_block_is_not_written(self, album, text, error):
+        path = _readme(album, text)
+        result = _set()
+        assert error in result["error"]
+        assert path.read_text(encoding="utf-8") == text
+        assert "suno_workspace" not in album.state["albums"]["test-album"]
+        _gen_mod.write_state.assert_not_called()
+
+    def test_a_failed_write_is_reported_and_the_readme_is_left_alone(self, album, monkeypatch):
+        def fail(path, text):
+            raise OSError("disk full")
+
+        monkeypatch.setattr(_gen_mod, "atomic_write_text", fail)
+        path = _readme(album)
+        result = _set()
+        assert result == {"error": f"Cannot write {path}: disk full"}
+        assert path.read_text(encoding="utf-8") == README_WITH_BLOCK
+        assert "suno_workspace" not in album.state["albums"]["test-album"]
+        _gen_mod.write_state.assert_not_called()
+
+    def test_a_failed_cache_refresh_still_records_the_workspace(self, album):
+        path = _readme(album)
+        _gen_mod.write_state.side_effect = OSError("state.json is read-only")
+        assert _set()["updated"] is True
+        assert f'  id: "{WORKSPACE_ID}"' in path.read_text(encoding="utf-8")
+
     def test_unknown_album(self, album):
         assert _set("nope")["found"] is False
 
@@ -1390,7 +1542,7 @@ class TestMidiScore:
             "midi_upload_id": MIDI_UPLOAD,
             "description": "An instrumental that plays my melody, in this style: " + DEFAULT_STYLE,
             "instrumental": True,
-            "model": "v6-wild",
+            "model": "v6.1-wild",
         }
         assert result["needs_grant"] == []
         assert result["problems"] == []
@@ -1411,8 +1563,8 @@ class TestMidiScore:
         album(lyrics=None)
         assert _midi_request()["supported"] is True
 
-    def test_a_track_already_on_v6_wild_has_no_model_to_ignore(self, album):
-        album(settings={"Model": "v6-wild", "Max Mode": "Off", "Duration": "2:30"})
+    def test_a_track_already_on_v6_1_wild_has_no_model_to_ignore(self, album):
+        album(settings={"Model": "v6.1-wild", "Max Mode": "Off", "Duration": "2:30"})
         settings = [i["setting"] for i in _midi_request()["ignored"]]
         assert "Model" not in settings and "Max Mode" not in settings
         assert "Duration" in settings
@@ -1445,3 +1597,17 @@ class TestMidiScore:
 
     def test_a_blank_upload_id_is_an_ordinary_song(self, album):
         assert _midi_request("  ")["kind"] == "song"
+
+
+# ===========================================================================
+# Suno's own schema (#726)
+# ===========================================================================
+
+
+class TestSunosSchema:
+    """The suno_contract fixture (tests/conftest.py) checks every request built here
+    against Suno's input schemas. This is the proof that it sees them."""
+
+    def test_the_request_is_checked_against_sunos_schema(self, album, suno_contract):
+        assert _request()["supported"] is True
+        assert suno_contract.checked == ["audio-create"]

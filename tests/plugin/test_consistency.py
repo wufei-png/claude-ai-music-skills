@@ -2,6 +2,7 @@
 
 import json
 import re
+from collections import Counter
 
 import pytest
 
@@ -11,11 +12,18 @@ pytestmark = pytest.mark.plugin
 class TestSkillCount:
     """README skill count must match actual count."""
 
+    def test_readme_model_counts(self, project_root, all_skill_frontmatter):
+        readme = (project_root / "README.md").read_text(encoding="utf-8")
+        table = readme.split("### Multi-Model Orchestration", 1)[1].split("\n##", 1)[0]
+        rows = re.findall(r"^\|[^|]+\|\s*`(\w+)`\s*\|\s*(\d+)\s*\|", table, re.MULTILINE)
+        actual = Counter(skill["model"] for skill in all_skill_frontmatter.values())
+        assert {tier: int(count) for tier, count in rows} == actual
+
     def test_readme_skill_count(self, project_root, all_skill_frontmatter):
         readme_path = project_root / "README.md"
         assert readme_path.exists(), "Required file missing: README.md"
 
-        readme_content = readme_path.read_text()
+        readme_content = readme_path.read_text(encoding="utf-8")
         match = (
             re.search(r'\*\*(\d+)\s+specialized skills\*\*', readme_content)
             or re.search(r'Skill System\s*\((\d+)\s+Skills\)', readme_content)
@@ -27,11 +35,20 @@ class TestSkillCount:
             "this pattern, but do not leave the check silently disabled."
         )
 
-        claimed = int(match.group(1))
         actual = len(all_skill_frontmatter)
-        assert claimed == actual, (
-            f"README claims {claimed} skills, actual is {actual}"
-        )
+        assert int(match.group(1)) == actual, f"README skill overview should list {actual} skills"
+
+        for section, pattern in (
+            ("Project Structure", r'^skills/\s+(\d+) skill definitions'),
+            ("Detailed Documentation", r'^\| All (\d+) skills \|'),
+        ):
+            count = re.search(pattern, readme_content, re.MULTILINE)
+            assert count and int(count.group(1)) == actual, (
+                f"README {section} should list {actual} skills"
+            )
+
+        for count in re.findall(r'^All (\d+) skills load\b', readme_content, re.MULTILINE):
+            assert int(count) == actual, f"README Codex install instructions should list {actual} skills"
 
 
 class TestVersionSync:

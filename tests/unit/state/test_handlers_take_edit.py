@@ -25,13 +25,18 @@ if str(PROJECT_ROOT) not in sys.path:
 from tests.unit.state.test_handlers_generation import (  # noqa: F401  (album is a fixture)
     CLIP_A,
     CLIP_B,
+    CLIP_C,
     LEGACY_KEEPER_ROW,
     _row,
     _run,
     album,
 )
+from tests.unit.state.test_handlers_take_extend import LYRICS as EXTEND_LYRICS
+from tests.unit.state.test_handlers_take_extend import VERSE_2_ON
 
 from handlers import take_edit as _edit_mod  # noqa: E402
+
+from handlers import generation as _gen_mod  # noqa: E402
 
 pytestmark = pytest.mark.unit
 
@@ -124,9 +129,26 @@ class TestInstruction:
         result = _edit(take=1, instruction="more reverb " * 300)
         assert "description_too_long" in _codes(result, "blocking")
 
-    def test_unknown_or_custom_model_is_left_to_suno(self, song):
+    @pytest.mark.parametrize("model", ["v6.1", "v6.1-wild"])
+    def test_a_v6_1_model_goes_with_the_edit(self, song, model):
+        song(lyrics=LYRICS, log_rows=(_row(1, CLIP_A),), settings={"Model": model})
+        assert _edit(instruction="drop the synth")["request"]["model"] == model
+
+    def test_an_unknown_model_is_left_to_suno(self, song):
+        song(lyrics=LYRICS, log_rows=(_row(1, CLIP_A),), settings={"Model": "V5"})
+        result = _edit(instruction="drop the synth")
+        assert "model" not in result["request"]
+        assert result["custom_model"] is None
+
+    def test_a_custom_model_goes_with_the_edit_by_name(self, song):
+        """The edit is made on the track's Custom Model; the skill finds its id, as generate does."""
         song(lyrics=LYRICS, log_rows=(_row(1, CLIP_A),), settings={"Model": "Custom: my-model"})
-        assert "model" not in _edit(instruction="drop the synth")["request"]
+        result = _edit(instruction="drop the synth")
+        assert result["custom_model"] == {"name": "my-model"}
+        assert "model" not in result["request"]
+        # A placeholder Suno would refuse, so an edit sent without the lookup is not made on
+        # Suno's default model.
+        assert result["request"]["custom_model_id"] == _gen_mod.CUSTOM_MODEL_ID_UNSET
 
 
 # ===========================================================================
@@ -211,6 +233,65 @@ class TestFromLyrics:
         result = _edit(take=1, instruction="drop the synth", take_lyrics="[Verse]\nSomething else")
         assert result["mode"] == "instruction"
         assert result["changes"] == []
+
+
+class TestJoinedTake:
+    """#680 item 1: an extended take joined into a whole song.
+
+    Its metadata.lyrics are the source's whole lyrics followed by the continuation's,
+    the lines after the cut that are no longer sung included (mcp-api-mapping.md,
+    measured). Held against an unchanged Lyrics Box they read as lines to cut.
+    """
+
+    JOINED_LYRICS = EXTEND_LYRICS + "\n\n" + VERSE_2_ON
+    # As /bitwize-music:extend-take logs the two joined songs (get_extension_request's log_notes).
+    LOG = (
+        _row(1, CLIP_A, notes="0:55, via MCP, 10 credits"),
+        _row(2, CLIP_B, notes="1:37, take 1 extended from 0:46, via MCP, 10 credits"),
+    )
+
+    @pytest.fixture
+    def joined(self, album):  # noqa: F811
+        album(lyrics=EXTEND_LYRICS, log_rows=self.LOG)
+        return album
+
+    def test_its_lyrics_are_not_diffed_against_the_lyrics_box(self, joined):
+        result = _edit(take=2, take_lyrics=self.JOINED_LYRICS)
+        assert result["supported"] is False
+        assert _codes(result, "blocking") == ["joined_take_lyrics"]
+        assert result["request"] == {}
+        assert result["changes"] == [] and result["places"] == 0
+        assert "Row 2 is an extended take" in result["problems"][0]["detail"]
+
+    def test_the_first_call_says_so_before_the_lyrics_are_read(self, joined):
+        result = _edit(take=2)
+        assert _codes(result, "blocking") == ["joined_take_lyrics"]
+        assert result["mode"] is None
+
+    def test_the_keeper_picked_by_default_is_checked_too(self, joined):
+        joined(lyrics=EXTEND_LYRICS, log_rows=(
+            self.LOG[0],
+            _row(2, CLIP_B, rating="✓", notes="1:37, take 1 extended from 0:46, via MCP, 10 credits"),
+        ))
+        assert _codes(_edit(take_lyrics=self.JOINED_LYRICS), "blocking") == ["joined_take_lyrics"]
+
+    def test_an_edit_of_a_joined_take_is_one_too(self, joined):
+        joined(lyrics=EXTEND_LYRICS, log_rows=(
+            *self.LOG,
+            _row(3, CLIP_C, notes="1:37, edit of take 2: tide for day, via MCP, 10 credits"),
+        ))
+        result = _edit(take=3, take_lyrics=self.JOINED_LYRICS)
+        assert _codes(result, "blocking") == ["joined_take_lyrics"]
+        assert "(an edit of row 2)" in result["problems"][0]["detail"]
+
+    def test_an_instruction_still_edits_it(self, joined):
+        result = _edit(take=2, instruction="change 'day' to 'tide' in the first verse")
+        assert result["supported"] is True
+        assert result["request"]["reference_audio_ids"] == [CLIP_B]
+
+    def test_the_take_it_was_extended_from_is_diffed_as_ever(self, joined):
+        result = _edit(take=1, take_lyrics=EXTEND_LYRICS)
+        assert _codes(result, "blocking") == ["nothing_to_change"]
 
 
 # ===========================================================================
@@ -325,3 +406,17 @@ class TestInstrumentalVersion:
     def test_plain_edits_report_no_version(self, song):
         result = _edit(take=1, instruction="drop the synth")
         assert (result["version"], result["log_notes"]) == ("", "")
+
+
+# ===========================================================================
+# Suno's own schema (#726)
+# ===========================================================================
+
+
+class TestSunosSchema:
+    """The suno_contract fixture (tests/conftest.py) checks every request built here
+    against Suno's input schemas. This is the proof that it sees them."""
+
+    def test_the_request_is_checked_against_sunos_schema(self, song, suno_contract):  # noqa: F811
+        assert _edit(take=2, instruction="drop the synth in the second verse")["supported"] is True
+        assert suno_contract.checked == ["audio-create"]

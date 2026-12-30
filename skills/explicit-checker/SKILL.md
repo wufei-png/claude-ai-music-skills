@@ -13,6 +13,8 @@ allowed-tools:
 
 ## Your Task
 
+In Codex, first follow the [direct-entry guide](../../reference/runtime-compatibility.md#direct-entry-in-codex) from this installed skill's directory.
+
 **Path to scan**: $ARGUMENTS
 
 1. Scan all lyrics for explicit words
@@ -152,6 +154,14 @@ ACTION: Set Explicit: Yes in track file
 ℹ️ NOTE: Track flagged explicit but no explicit words found
 This is OK - artist may want explicit flag for themes/context
 No action required (conservative flagging is fine)
+```
+
+### Flag Not Set Yet
+A new track's Explicit row is `Yes / No` and its frontmatter `explicit:` is blank: nobody has decided. The pre-generation gate blocks it until someone does.
+```
+⚠️ UNSET: Explicit flag not decided
+ACTION: Recommend Yes or No from the scan; once the user agrees, set it with
+        update_track_field(album, track, "explicit", "Yes" | "No")
 ```
 
 ---

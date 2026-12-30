@@ -391,6 +391,11 @@ def _check_skills(
             invalid.append(
                 {"name": skill.get("name"), "enabled": skill.get("enabled"), "path": path_value}
             )
+            continue
+        if skill["name"] == f"{EXPECTED_NAME}:setup":
+            guide = path.parents[2] / "reference" / "runtime-compatibility.md"
+            if not guide.is_file():
+                raise ProbeError(f"Installed plugin is missing the setup guide at {guide}")
     if invalid:
         raise ProbeError(f"Codex returned unloaded skill metadata: {invalid}")
     outside = sorted(
@@ -405,7 +410,23 @@ def _check_skills(
     return len(target_skills)
 
 
-def _call_tool_json(app: AppServer, request_id: int, thread_id: str, tool: str) -> dict[str, Any]:
+def _check_startup_hook(app: AppServer, *, cwd: Path, codex_home: Path) -> None:
+    """Inspect discovery in a fresh home without granting the hook trust."""
+    result = app.request(6, "hooks/list", {"cwds": [str(cwd)]})
+    hooks = [
+        hook for entry in result["data"] for hook in entry["hooks"]
+        if hook.get("pluginId") == EXPECTED_PLUGIN_ID
+    ]
+    if len(hooks) != 1 or hooks[0].get("eventName") != "sessionStart":
+        raise ProbeError(f"Expected only the plugin's SessionStart hook, got {hooks!r}")
+    hook = hooks[0]
+    if hook.get("trustStatus") != "untrusted" or not _is_under(hook.get("sourcePath"), codex_home):
+        raise ProbeError(f"Expected an untrusted hook from the installed copy, got {hook!r}")
+
+
+def _call_tool_json(
+    app: AppServer, request_id: int, thread_id: str, tool: str, **arguments: Any,
+) -> dict[str, Any]:
     """Call one of the plugin's MCP tools through Codex and parse its JSON payload."""
 
     call = app.request(
@@ -415,7 +436,7 @@ def _call_tool_json(app: AppServer, request_id: int, thread_id: str, tool: str) 
             "server": EXPECTED_MCP_SERVER,
             "threadId": thread_id,
             "tool": tool,
-            "arguments": {},
+            "arguments": arguments,
         },
     )
     if call.get("isError") is True:
@@ -441,12 +462,12 @@ def _call_tool_json(app: AppServer, request_id: int, thread_id: str, tool: str) 
         raise ProbeError(f"{tool} returned invalid JSON: {exc}") from exc
     if not isinstance(payload, dict):
         raise ProbeError(f"{tool} returned a non-object payload: {payload!r}")
+    if "error" in payload:
+        raise ProbeError(f"{tool}: {payload['error']}")
     return payload
 
 
-def _check_mcp(
-    app: AppServer, *, cwd: Path, codex_home: Path, expected_skill_count: int
-) -> None:
+def _open_plugin_thread(app: AppServer, *, cwd: Path, codex_home: Path) -> tuple[str, Path]:
     thread_result = app.request(
         2,
         "thread/start",
@@ -462,11 +483,10 @@ def _check_mcp(
     if not isinstance(thread_id, str) or not thread_id:
         raise ProbeError(f"Codex thread/start returned no thread id: {thread_result!r}")
 
-    status = app.request(
-        4,
-        "mcpServerStatus/list",
-        {"detail": "full", "threadId": thread_id},
-    )
+    try:
+        status = app.request(4, "mcpServerStatus/list", {"detail": "full", "threadId": thread_id})
+    except ProbeError as exc:
+        raise ProbeError(f"{exc}; MCP startup stderr: {app.stderr[-2000:]}") from exc
     servers = status.get("data")
     if not isinstance(servers, list):
         raise ProbeError(f"Codex MCP status returned invalid data: {status!r}")
@@ -493,15 +513,6 @@ def _check_mcp(
             f"toolsError={server.get('toolsError')!r})"
         )
 
-    health = _call_tool_json(app, 5, thread_id, EXPECTED_TOOL)
-    health_skills = health.get("skills")
-    source_count = health_skills.get("source_count") if isinstance(health_skills, dict) else None
-    if source_count != expected_skill_count:
-        raise ProbeError(
-            f"health_check reported source_count={source_count!r}; "
-            f"expected {expected_skill_count}"
-        )
-
     # Connecting is not enough: a broken relative command or cwd still
     # connects whenever Codex happens to run from the checkout. The server must
     # be running from the copy Codex installed under CODEX_HOME.
@@ -510,6 +521,21 @@ def _check_mcp(
         raise ProbeError(
             f"MCP server runs from {plugin_root!r}, not from the plugin copy Codex "
             f"installed under {codex_home}"
+        )
+    return thread_id, Path(plugin_root)
+
+
+def _check_mcp(
+    app: AppServer, *, cwd: Path, codex_home: Path, expected_skill_count: int
+) -> None:
+    thread_id, _ = _open_plugin_thread(app, cwd=cwd, codex_home=codex_home)
+    health = _call_tool_json(app, 5, thread_id, EXPECTED_TOOL, runtime="codex")
+    health_skills = health.get("skills")
+    source_count = health_skills.get("source_count") if isinstance(health_skills, dict) else None
+    if source_count != expected_skill_count:
+        raise ProbeError(
+            f"health_check reported source_count={source_count!r}; "
+            f"expected {expected_skill_count}"
         )
 
 
@@ -581,6 +607,7 @@ def main() -> int:
                 loaded_count = _check_skills(
                     app, cwd=project, codex_home=codex_home, expected_names=expected_names
                 )
+                _check_startup_hook(app, cwd=project, codex_home=codex_home)
                 _check_mcp(
                     app,
                     cwd=project,
@@ -591,8 +618,8 @@ def main() -> int:
                 app.close()
             print(
                 f"Codex installed {EXPECTED_NAME} {version}, loaded {loaded_count} canonical "
-                f"skills, and {EXPECTED_MCP_SERVER}/{EXPECTED_TOOL} answered from the "
-                "installed copy",
+                "skills, found one untrusted SessionStart hook, and "
+                f"{EXPECTED_MCP_SERVER}/{EXPECTED_TOOL} answered from the installed copy",
                 flush=True,
             )
         return 0

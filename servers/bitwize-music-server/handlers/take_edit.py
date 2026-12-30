@@ -29,6 +29,7 @@ from typing import Any
 from handlers._shared import _extract_markdown_section, _safe_json
 from handlers.gates import _KNOWN_MODELS
 from handlers.generation import (
+    CUSTOM_MODEL_ID_UNSET,
     VERSIONS,
     _album_workspace,
     _instrumental_state,
@@ -56,6 +57,11 @@ _ID_OR_LINK_RE = re.compile(
     r"https?://|suno\.com|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
     re.IGNORECASE,
 )
+# Generation Log notes that say where a take came from. /bitwize-music:extend-take
+# logs a joined song as "take N extended from m:ss" (get_extension_request's
+# log_notes); /bitwize-music:edit-take logs an edit as "edit of take N: ...".
+_EXTENDED_NOTE_RE = re.compile(r"\btake (\d+) extended from\b", re.IGNORECASE)
+_EDIT_NOTE_RE = re.compile(r"\bedit of take (\d+)\b", re.IGNORECASE)
 
 
 # =============================================================================
@@ -172,6 +178,27 @@ def _source_take(
     )
 
 
+def _joined_row(text: str, take: int) -> int | None:
+    """The row of the joined song *take* is, or was edited from; None when it is neither.
+
+    A joined song's lyrics on Suno (``metadata.lyrics``) are the source's whole
+    lyrics followed by the continuation's, the lines after the cut that are no
+    longer sung included (measured), and an edit of one keeps them. Held against
+    the Lyrics Box, those lines would be asked to be cut.
+    """
+    notes = {row["row"]: row["notes"] for row in parse_generation_log(text)}
+    seen: set[int] = set()
+    while take in notes and take not in seen:
+        seen.add(take)
+        if _EXTENDED_NOTE_RE.search(notes[take]):
+            return take
+        edit = _EDIT_NOTE_RE.search(notes[take])
+        if not edit:
+            return None
+        take = int(edit.group(1))
+    return None
+
+
 # =============================================================================
 # get_edit_request
 # =============================================================================
@@ -202,7 +229,9 @@ async def get_edit_request(
       - take_lyrics: the lyrics the take was made with (audio-retrieve ->
         metadata.lyrics). The edit then brings the take in line with the
         track's Lyrics Box — the way to apply a pronunciation or wording fix
-        made in the track file.
+        made in the track file. Not for an extended take joined into a whole
+        song (or an edit of one): its metadata.lyrics hold lines it no longer
+        sings, so it is refused (joined_take_lyrics) — give an instruction.
 
     Or ask for a version of the take instead of a change to it:
       - version: "instrumental" takes the vocals off and keeps the rest. Log
@@ -227,7 +256,10 @@ async def get_edit_request(
         nothing should be sent), mode ("instruction", "lyrics" or "version"),
         version ("instrumental" or ""), source ({take, clip_id, url, keeper,
         version}), request (reference_audio_ids, description, and model and
-        workspace_id when the track has them), log_notes (for a version: the
+        workspace_id when the track has them), custom_model ({name} when the
+        track's Model is "Custom: <name>": request.custom_model_id is then a
+        placeholder to replace with its id from custom-models-list; else
+        null), log_notes (for a version: the
         words its Generation Log notes must carry), changes ([{kind:
         change|cut|add, old, new, after}] in lyrics mode), places (how many
         places change; past 5 Suno re-sings the whole song) and problems
@@ -282,6 +314,20 @@ async def get_edit_request(
             ))
         named = title.lower() in instruction.lower()
         description = instruction if named else f"In {title}, {instruction}"
+    elif source and (joined := _joined_row(text, source["take"])) is not None:
+        # No instruction: the edit would come from the take's lyrics, which for a joined
+        # song are not what it sings. Refused before the skill reads them.
+        mode = "lyrics" if take_lyrics.strip() else None
+        via = "" if joined == source["take"] else f" (an edit of row {joined})"
+        problems.append(_problem(
+            "joined_take_lyrics", "blocking",
+            f"Row {source['take']} is an extended take joined into a whole song{via}. Suno's "
+            "lyrics for it are the source's whole lyrics followed by the continuation's, "
+            "lines no longer sung included, so they cannot be held against the Lyrics Box — "
+            "an edit built from them would ask Suno to cut lines. Say what to change in "
+            "words instead (\"change '…' to '…'\"); /bitwize-music:check-take shows what "
+            "the take sings",
+        ))
     elif take_lyrics.strip():
         mode = "lyrics"
         changes = lyric_changes(take_lyrics, _section_code(text, "Lyrics Box") or "")
@@ -315,12 +361,19 @@ async def get_edit_request(
 
     supported = not any(p["severity"] == "blocking" for p in problems)
     request: dict[str, Any] = {}
+    custom_model: dict[str, str] | None = None
     if supported and source:
         request = {"reference_audio_ids": [source["clip_id"]], "description": description}
         settings = _extract_markdown_section(text, "Generation Settings") or ""
-        model = (_extract_table_value(settings, "Model") or "").strip().lower()
+        model_raw = (_extract_table_value(settings, "Model") or "").strip()
+        model = model_raw.lower()
         if model in _KNOWN_MODELS:
             request["model"] = model
+        elif model.startswith("custom:") and model_raw.split(":", 1)[1].strip():
+            # The edit is made on the track's Custom Model, as its takes were. The id is
+            # a placeholder until the skill looks it up: unreplaced, Suno refuses the call.
+            custom_model = {"name": model_raw.split(":", 1)[1].strip()}
+            request["custom_model_id"] = CUSTOM_MODEL_ID_UNSET
         workspace = _album_workspace(ctx["album"])
         if workspace:
             request["workspace_id"] = workspace["id"]
@@ -335,6 +388,7 @@ async def get_edit_request(
         "version": version if mode == "version" and version in VERSIONS else "",
         "source": source,
         "request": request,
+        "custom_model": custom_model,
         "log_notes": (
             f"{version} version of take {source['take']}"
             if supported and source and mode == "version" else ""

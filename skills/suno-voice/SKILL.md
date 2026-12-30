@@ -7,10 +7,18 @@ effort: low
 allowed-tools:
   - Read
   - bitwize-music-mcp
-  - mcp__suno__*
+  - mcp__suno__account-usage
+  - mcp__suno__voices-list
+  - mcp__suno__voices-start
 ---
 
 ## Your Task
+
+In Codex, `list` and `create` need a Suno connection but no local music workspace.
+[Resolve the installed plugin root](../../reference/runtime-compatibility.md#resolve-the-installed-plugin-root)
+and check the Suno server in Step 2 before listing Voices or requesting a creation link.
+To set or remove a Voice on a track or album, first follow the
+[direct-entry guide](../../reference/runtime-compatibility.md#direct-entry-in-codex).
 
 **Input**: $ARGUMENTS
 
@@ -36,7 +44,7 @@ A track sings in a saved Voice when the **Voice** row of its `## Cover / Voice S
 Follow § Preflight in the reference doc: find `voices-list`, `voices-start` and `account-usage` on the connected Suno server, load their current definitions, and read `account-usage` once.
 
 - Not connected → say a Voice is checked against the Suno account through Suno's MCP server, give the setup command from § Preflight, and stop.
-- `features` lacks `voices` → say Suno's Voices need a Pro or Premier plan, and stop.
+- `features` lacks `voices` → say Suno's Voices need a Pro, Premier or Platinum plan, and stop.
 
 Taking a Voice off (Step 5) needs none of this.
 

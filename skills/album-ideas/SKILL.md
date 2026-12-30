@@ -15,6 +15,8 @@ allowed-tools:
 
 ## Your Task
 
+In Codex, first follow the [direct-entry guide](../../reference/runtime-compatibility.md#direct-entry-in-codex) from this installed skill's directory.
+
 **Input**: $ARGUMENTS
 
 Manage the album ideas file to track brainstorming, planning, and status.
@@ -241,7 +243,7 @@ Edit an existing album idea interactively.
 
 ### Session Start
 
-CLAUDE.md already mentions checking IDEAS.md at session start. When Claude checks ideas:
+`/bitwize-music:session-start` already checks ideas at session start. When Claude checks ideas:
 
 1. Read IDEAS.md
 2. Count ideas by status

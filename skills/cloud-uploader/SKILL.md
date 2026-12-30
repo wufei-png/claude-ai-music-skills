@@ -16,6 +16,8 @@ requirements:
 
 # Cloud Uploader Skill
 
+In Codex, first follow the [direct-entry guide](../../reference/runtime-compatibility.md#direct-entry-in-codex) from this installed skill's directory.
+
 Upload promo videos and other album content to cloud storage (Cloudflare R2 or AWS S3).
 
 ## Purpose
@@ -118,7 +120,7 @@ Generate with: /bitwize-music:promo-director {album}
 
 **Call `get_python_command()` first** to get the venv Python path and plugin root. Use these for all bash invocations below.
 
-```
+```bash
 PYTHON="{python from get_python_command}"
 PLUGIN_DIR="{plugin_root from get_python_command}"
 ```
@@ -233,25 +235,12 @@ Files are organized in the bucket as:
 
 ## Invocation Examples
 
-**Basic upload:**
-```
-/bitwize-music:cloud-uploader my-album
-```
-
-**Preview only:**
-```
-/bitwize-music:cloud-uploader my-album --dry-run
-```
-
-**Upload promos only:**
-```
-/bitwize-music:cloud-uploader my-album --type promos
-```
-
-**Upload with public access:**
-```
-/bitwize-music:cloud-uploader my-album --public
-```
+| In Claude Code | Result |
+|---|---|
+| `/bitwize-music:cloud-uploader my-album` | Upload promos and sampler |
+| `/bitwize-music:cloud-uploader my-album --dry-run` | Preview the upload |
+| `/bitwize-music:cloud-uploader my-album --type promos` | Upload promos only |
+| `/bitwize-music:cloud-uploader my-album --public` | Upload with public access |
 
 ## Error Handling
 

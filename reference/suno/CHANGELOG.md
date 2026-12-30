@@ -4,6 +4,195 @@ This file tracks all updates to the Suno reference documentation, including new 
 
 ---
 
+## 2026-12-15 - MCP server: Custom Models, albums, new video models, Platinum
+
+A fresh connection to Suno's MCP server listed 62 tools, three more than in the 2026-11-18 entry, and changed arguments on many of the others. Suno's pricing page added a fourth plan.
+
+### New in the server
+- `custom-models-list`, and `custom_model_id` on `audio-create`, `audio-covers-create`, `audio-mashups-create` and `audio-extensions-create`: generate on one of the user's Custom Models in place of `model` (added on 2026-11-30, according to a third-party write-up).
+- `albums-list` and `albums-list-clips`: the user's suno.com albums, read only. No tool makes, fills or publishes an album.
+- `audio-edit` takes `cover_image_id`, a Visuals image to make the song's cover.
+- `video-create` takes `continues_asset_id` (carry a ready clip on from its last frame), `reference_asset_ids` (up to 9 images) and `speed: "standard"` (Non Turbo, 50% off on `video-1` and `video-2`, slower); `sequence-generate` takes `speed` too. Shapes 21:9, 4:3 and 3:4 join 16:9, 1:1 and 9:16.
+- Three video models: `video-8` HappyWan, `video-9` Seedance 2.5 and `video-11` Kling 4.5, with takes of up to 30 or 45 seconds and 1080p. See [mcp-api-mapping.md](mcp-api-mapping.md) § Visuals.
+- Suno's holiday collection, public-domain holiday songs anyone may cover, is a playlist `playlists-list-clips` reads.
+
+### New on suno.com
+- **Edit Lyrics** (2026-12-07, web): "Suno makes a new version of your song that sings your updated lyrics", "designed to keep your original melody, vocals and arrangement"; the original stays. Through the MCP this is `audio-create` with the song in `reference_audio_ids`, which `/bitwize-music:edit-take` uses.
+- **Remix the holiday classics** (2026-12-02): more than 40 public-domain holiday songs anyone may remix, the holiday collection above.
+
+### Changed in the server
+- `idempotency_key` is required on the 14 tools that make something (songs, covers, mashups, extensions and their joins, stems, sounds, speech, images, clips, assembled videos, and Sequences and their updates). `audio-edit`, `sequence-export`, `playlists-create` and the rest take none. A dry run still needs none.
+- Suno's defaults moved to its cheapest models: `image-1` for images (was `image-4`) and `video-1` for clips (was `video-2`).
+- One download credit unlocks a song and every stem split from it; a `.mid` from `audio-midi` never uses one.
+- Clip data carries `vocal_gender`, play, like and comment counts, and what a song was made from.
+
+### Plans
+- **Platinum**: $120 a month ($100 billed yearly), 15,000 song credits, 20,000 Visuals credits and 120 downloads a month, with Studio, the three stem modes and Custom Models. Everything Premier has, plus Visuals credits.
+
+### Measured
+- Dry runs that named no model were priced on `image-1` (1 credit) and on `video-1` (5 seconds at 480p, 75 credits): the new defaults. Suno's own music-video prompt still quotes the old ones.
+- Priced by dry runs, nothing generated: Non Turbo at half (5 seconds on `video-1`: 37 credits against 75; a 9.94-second Sequence shot: 75 against 150); `video-8` for 5 seconds at 200 (720p, its default) or 100 (480p); a clip from a reference image on `video-8` as `reference_to_video`, 100. Dry runs with no key were priced on `video-create` and `sequence-generate` as on `image-create`.
+- `custom-models-list` and `albums-list` answered `{"custom_models": []}` and `{"albums": []}` on an account with neither; a model's and an album's own fields were not measured.
+- Ten library songs reported `metadata.vocal_gender` as lowercase `male` where one was set; songs sung in a Voice carried none.
+- Every request the plugin's tools build (313 across nine Suno tools, from the test suite) validated against Suno's input schemas, and every argument named in a call written in a skill exists there.
+- `image-create` with `dry_run: true` and no `idempotency_key` was priced. Two dry runs with the same key and different prompts were both priced, so a dry run does not keep its key. Nothing was spent.
+
+### Changed in these docs
+- Platinum is named beside Premier wherever the docs list plans, downloads or Studio, and `open_in_studio` accepts it.
+- [mcp-api-mapping.md](mcp-api-mapping.md): the key rule, the download unlock, the new clip fields, the video model table and Non Turbo; Custom Models moved from "not offered" into the track-file mapping.
+- [models.md](models.md): Custom Models are offered through the MCP.
+- A track whose Model reads `Custom: <name>` is generated through the MCP: `get_generation_request` returns `custom_model: {name}` and the generate and extend-take skills find its id with `custom-models-list`. It was blocked as `custom_model_unsupported` before.
+- The album art made through Suno is recorded as `suno_cover`, and release-director can make it each keeper's cover with `audio-edit`; it also reads the suno.com album with `albums-list` and `albums-list-clips` and compares it with the keepers.
+- `audio-lyrics-alignment`'s answer measured (`words: [{word, start_s, end_s, success, p_align}]`, pieces of words); `get_sung_words` turns it into the words sung per shot for singing prompts and `lip_sync: false`. Music videos can join shots as one take, and a promo clip can be made from the album art as a reference image.
+- Suno's `audio-create` and `sequence-generate` texts now say a request is the go-ahead; [../plugin-rules.md](../plugin-rules.md) and the generate, edit-take and music-video skills say the plugin's go-ahead still applies.
+- `sequence-update` calls carry an idempotency key; a stem's transient `requires_credit` after its song's download is retried for free; Custom Model takes are logged as `Custom: <name>` and edited on that model; check-take compares `vocal_gender`.
+- Suno's server offers two MCP prompts, `getting-started` and `music-video`, missed by the tool-list check because it ran without slash commands. From Suno's music-video guide: last shots are planned in whole seconds, a shot cites at most 4 reference images, image prompts name no text (the Suno cover's Avoid line drops such words), and the skills carry its prompt and failure advice.
+- Also: the recorded Suno cover is forgotten when a cover is imported; `get_sung_words` uses a shot's place in the song; lyric-video reads the lyric timings before rendering; promo and music-video clips can name a `resolution`; stale Custom Model lines corrected ([models.md](models.md): shareable by Premier users since 2026-10-15).
+- After an independent review: a music-video batch and its rate-limited re-send carry everything that was priced; the Custom Model lookup takes an exact name and is never dropped; check-take passes `vocal_gender` on; the idempotency key is said to be required on the 14 creation tools only; album art without `artwork.suno_model` is said to follow Suno's default (`image-1` now, `image-4` before).
+- Promo clips and music video clips can go out as Non Turbo when the user asks for it, and a music video can be planned for a clip model with other lengths (`shortest_clip_s`, `longest_clip_s`).
+
+---
+
+## 2026-12-14 - v6.1 and v6.1-wild
+
+Suno released [v6.1](https://suno.com/v6.1) and v6.1-wild, "an update to v6, shaped by community feedback", for Pro, Premier and Platinum. A generation costs 10 credits for two songs, the same as v6. The [v6.1 FAQ](https://help.suno.com/en/articles/15140993) says v6 models "are still available in the model picker"; nothing was retired.
+
+### Changed
+- [models.md](models.md): new `v6.1` and `v6.1-wild` sections; How to choose now picks v6.1 for finished tracks and v6.1-wild for first passes, and keeps v6 for albums already made on it. The v6 and v6-wild sections stay.
+- The plugin's default model is `v6.1` (track and album templates, `suno-engineer`, [best-practices.md](best-practices.md), [100-expert-tips.md](100-expert-tips.md) § v6.1, [mcp-api-mapping.md](mcp-api-mapping.md)).
+- A MIDI score goes out on `v6.1-wild`. Suno's MCP schema says a score plays on `v6.1-wild`, `v6-wild` or `v6.1` and, with no model sent, on the first of those the plan allows.
+
+### Measured
+- `account-usage` on a Premier plan listed `allowed_models`: `v6-mini`, `v6`, `v6-wild`, `v6.1`, `v6.1-wild`.
+
+### Not yet known
+- Variety's default on v6.1 and v6.1-wild, which model the picker selects by default, whether Custom Models and Voices move to v6.1, and v6.1's internal id. The plugin always sends Variety Off through the MCP, so the first one matters only on suno.com.
+- Suno published no test results, and the v6 quirks in [models.md](models.md) are untested on v6.1. A side-by-side test on a few genres would settle them; each generation is 10 credits.
+
+---
+
+## 2026-11-20 - MCP Server Out of Beta
+
+Suno's MCP server is no longer a beta. Its [help article](https://help.suno.com/en/articles/14551361) (now "What is Suno MCP ?") says "Suno MCP is available on all Suno plans, and creations use your available credits. Some features may require a paid subscription plan." [suno.com/mcp](https://suno.com/mcp) marks Visuals "Available on paid plans" and says "some apps only let you add connectors on certain paid plans." Speech is still listed as "(beta)".
+
+### Changed
+- [mcp-api-mapping.md](mcp-api-mapping.md), [README.md](README.md) and the plugin's README, FAQ, CLAUDE.md and generate skill drop the beta and invite-only wording. The live tool definitions still win: Suno keeps adding tools and changing arguments.
+
+---
+
+## 2026-11-19 - Music Video
+
+`/bitwize-music:music-video` takes a track's keeper to a music video through Suno's Sequences: shots on the song's sections, a keyframe each, an animatic, then clips for the shots the user picks.
+
+### Features
+- New skill and three tools (`get_music_video_plan`, `plan_music_video_shots`, `save_music_video`). [mcp-api-mapping.md](mcp-api-mapping.md) § Visuals has the steps and the answers.
+
+### Measured
+- `sequence-create`, `sequence-update` (putting existing images into shots), `sequence-export`, `visuals-wait` and `visuals-download` spent no credit of any kind.
+- An export with stills in two shots of six was a 1920x1080 MP4 as long as the song: the stills held for their shots, the empty shots black.
+- `audio-analysis` answered `processing` first and was complete a minute later, with sections, beats, the key and a tempo twice the one asked for.
+- Dry runs of `sequence-generate`: keyframes on `image-1` are 1 credit a shot; clips are charged by the whole second, rounded up (9.44 seconds as 10, 6.8 as 7), and the answer's `notes` say what a trim would save.
+
+- Six real keyframes on `image-1`: 6 credits, charged when the call was made, all ready in under a minute at 1360x768, the first take in its shot. Swapping in the other take with `sequence-update` is free.
+- A set holds: three shots citing one reference image showed the same objects and place. It outweighs the prompt where the two disagree.
+- One real clip in a shot of exactly 5 seconds on `video-1`: priced and charged as 5 seconds (75 credits), task `image_to_video`, opening on the shot's keyframe, two takes of 5.167 seconds ready in under a minute.
+- An export is 1920x1080 whether its shots hold stills or a 480p clip.
+
+### Not Measured
+- Characters, a `failed` shot and its recovery, the `rate_limited`, `refused` and `unknown` answers, `video-2`, and a shot shorter than five seconds.
+
+---
+
+## 2026-11-19 - Promo Clips
+
+`/bitwize-music:promo-director` gains an optional, paid route: a clip Suno's `video-create` generates for a passage of a track's keeper.
+
+### Features
+- Two tools (`get_promo_clip_plan`, `save_promo_clip`) and a step in the skill. [mcp-api-mapping.md](mcp-api-mapping.md) § Visuals has the steps.
+
+### Measured
+- `video-create` with `dry_run: true` spends nothing and answers with the price, the model, the resolution and the number of takes: 75 credits for five seconds on `video-1` (480p), two takes.
+- A first frame makes the task `image_to_video`, at the same price.
+- With no model named, the call is priced on `video-2` at 720p: 450 credits for fifteen seconds. The plugin's request always names its model.
+- One real clip, five seconds on `video-1`: the 75 credits quoted were charged when the call was made, and both takes were ready in under a minute.
+- Each take was an MP4 of 5.167 seconds, H.264 at 24 frames a second, 480x840, with 48 kHz AAC, a little under 1 MB.
+- The clip's sound was the song from the second asked for, to within 5 milliseconds, so the same passage of a master lines up under the picture.
+- `visuals-wait` and `visuals-download` spent nothing, and no download credit was used.
+
+### Not Measured
+- `video-2` and 720p, a longer clip, a first frame, a failed take and a refused prompt.
+
+---
+
+## 2026-11-19 - Lyric Video
+
+`/bitwize-music:lyric-video` has Suno render a lyric video for a track: the album's cover under the keeper, with the words burned in as they are sung. Measured on a Premier account with three takes of a test song, 52, 55 and 97 seconds long.
+
+### Features
+- New skill and three tools (`get_lyric_video_plan`, `prepare_lyric_video_still`, `save_lyric_video`). [mcp-api-mapping.md](mcp-api-mapping.md) § Visuals has the steps and the answers.
+
+### Measured
+- `video-assemble` with a still and `lyrics: true`, then `visuals-wait` and `visuals-download`: no credit of any kind was spent, and the video was ready in under a minute.
+- The MP4 was H.264 at 30 frames a second with 48 kHz AAC: 1080x1080 for 1:1, 1920x1080 for 16:9, about 11 MB.
+- All seven sung lines were shown, in order, lit word by word, on both takes watched. One of them is the take whose `audio-lyrics-alignment` transcript had left out two sung lines.
+- The 97-second song took two stills and came out 97.17 seconds long.
+- A locked song: `audio-download` without `confirm` answered `requires_credit`, the video was rendered all the same, and `visuals-download` answered `403 clip_not_unlocked`. Two `audio-download` calls at once: the second answered `rate_limited` with `retry_after_seconds: 1`.
+- A square picture in a 16:9 video sat between black bars. A still held longer than the song left silence at the end.
+- The download link was a signed address on `suno-data-uploads.s3.amazonaws.com`, the bucket audio downloads come from too. An image's link is on `cdn1.suno.ai`.
+- Each `video-assemble` call leaves a Sequence in the user's Suno library, with an `editor_url`.
+
+### Not Measured
+- Uploading the picture. `visuals-upload-create` answered `403 upload_consent_required` until the account accepts Suno's upload notice, which is the user's to accept.
+- Watching the 97-second video: its song is locked, and unlocking it costs a download credit.
+
+---
+
+## 2026-11-19 - Album Art Through Suno
+
+`artwork.generator: suno` has Suno's image tool make an album's cover. Measured on a Premier account with the Fast model.
+
+### Features
+- `/bitwize-music:album-art-director` sends the art prompt to `image-create`, prices it first with `dry_run`, and saves the two takes as candidates with `save_album_art_candidates`. [mcp-api-mapping.md](mcp-api-mapping.md) § Visuals has the steps and the answers.
+
+### Measured
+- `image-create` with `image-1`: two 1024x1024 JPEGs for 1 Visuals credit, taken when the call is made, and ready within seconds. The same request with `dry_run: true` answered `credits: 1`, `takes: 2` and the balance, and spent nothing.
+- `visuals-wait`, `visuals-show`, `visuals-download` and `visuals-library` spent nothing, and downloading an image spent no download credit.
+- The download link was a plain https address on `cdn1.suno.ai`. The file behind it is made by the `visuals-download` call: the other take's address, built by hand before that call, answered `403`. In Claude Code, `visuals-show` returned the pictures to the model as images.
+
+### Not Measured
+- `image-2` and `image-4`: their prices come from `visuals-models`, and their image size is unknown.
+- Lettering on a cover, and every video tool.
+
+---
+
+## 2026-11-18 - Visuals Tools and Settings Read-Back
+
+Suno's MCP server grew from 41 tools to 59 with Visuals, its image and video feature (launched 2026-11-17), and song data began to carry the settings a take was made with. Read from a fresh connection on a Premier account; a session that had been open since before the launch still listed 41.
+
+### Features
+- [mcp-api-mapping.md](mcp-api-mapping.md) § Visuals: the 18 new tools, which of them spend Visuals credits, and the prices `visuals-models` lists. The plugin does not call them yet.
+- The take check holds the model, Variety, Max Mode, exclusions and sliders Suno reports for a take against the track file (§ Take Check).
+
+### Measured
+- Song data from `library-list`: two takes of a track that asks for v6, Variety Off, Max Mode on, two exclusions and three sliders carry `metadata.model`, `negative_style`, `max_mode` and `controls` with exactly those values. Takes made as edits carry `model` alone. Song data read before this change had none of the four.
+- `account-usage` reports a third balance, `suno_account.visuals_credits_remaining`.
+- `visuals-models` is free. It lists `image-1` / `image-2` / `image-4` at 1 / 25 / 50 Visuals credits a generation, and `video-1` (480p) / `video-2` (720p) at 15 / 30 a second, for clips of 5 to 15 seconds.
+
+### Changes
+- Skills pre-approve the Suno tools they call by name. `mcp__suno__*` would also have pre-approved the Visuals tools that spend credits.
+- The spending rule in CLAUDE.md covers Visuals credits.
+- A session lists Suno's tools as they were when it started; § Preflight says to restart it before deciding that a tool is missing.
+- No older tool gained, lost or changed an argument. `audio-lyrics-alignment` now starts a run for an older song that was never aligned, at most once a day, where it used to answer `unavailable`.
+
+### Not Measured
+- No tool that spends Visuals credits has been called. That `sequence-create`, `sequence-update`, `sequence-export` and `video-assemble` are free is taken from their descriptions.
+
+### Sources
+- https://suno.com/mcp · https://help.suno.com/en/articles/14551361 (official — "Create images and build videos from start to finish with Visuals")
+- https://suno.com/blog/introducing-visuals · https://help.suno.com/en/articles/14661121 (official — Visuals)
+
+---
+
 ## 2026-11-10 - Official MCP Server
 
 Suno's own MCP server (`https://api.suno.com/mcp`, beta since October 2026) is the first sanctioned programmatic route to generation, and the plugin now uses it when it is connected. Tested on a Premier account. The server's tools changed twice while this was being written (nine tools added; `clip_count` removed and `max_mode` added), so the live tool definitions outrank anything recorded here.

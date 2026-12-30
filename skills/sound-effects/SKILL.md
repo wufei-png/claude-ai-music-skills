@@ -8,10 +8,18 @@ allowed-tools:
   - Read
   - Bash
   - bitwize-music-mcp
-  - mcp__suno__*
+  - mcp__suno__account-usage
+  - mcp__suno__audio-download
+  - mcp__suno__audio-listen
+  - mcp__suno__audio-listen-wait
+  - mcp__suno__audio-wait
+  - mcp__suno__sounds-create
+  - mcp__suno__workspaces-update-clips
 ---
 
 ## Your Task
+
+In Codex, first follow the [direct-entry guide](../../reference/runtime-compatibility.md#direct-entry-in-codex) from this installed skill's directory.
 
 **Input**: $ARGUMENTS
 

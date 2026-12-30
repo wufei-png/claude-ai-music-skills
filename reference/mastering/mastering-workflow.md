@@ -229,7 +229,7 @@ python3 reference_master.py --reference pro_master.wav --output-dir matched/
 The script will:
 1. Analyze the frequency response and loudness of your reference
 2. Apply EQ and dynamics to match your tracks to that reference
-3. Output 16-bit WAV files to the output directory
+3. Hold peaks to the true-peak ceiling (`mastering.true_peak_ceiling`, -1.0 dBTP by default) with the plugin's look-ahead limiter, then write WAV files at `mastering.delivery_bit_depth` / `delivery_sample_rate` (24-bit / 96 kHz by default) to the output directory
 
 ### Getting Reference Tracks
 
@@ -517,11 +517,11 @@ Large files take time. For a 10-track album, expect 30-60 seconds total.
 
 ## See Also
 
-- **`/tools/mastering/`** - Python mastering scripts referenced in this workflow
+- **`${CLAUDE_PLUGIN_ROOT}/tools/mastering/`** - Python mastering scripts referenced in this workflow
   - `analyze_tracks.py` - LUFS/dynamics analysis
   - `master_tracks.py` - Automated mastering with genre presets
   - `fix_dynamic_track.py` - Fix high-dynamic-range tracks
   - `reference_master.py` - Match loudness to reference track
 
-- **`/reference/workflows/release-procedures.md`** - Complete release workflow including mastering
-- **`/skills/mastering-engineer/SKILL.md`** - Complete mastering engineer skill documentation
+- **`${CLAUDE_PLUGIN_ROOT}/reference/workflows/release-procedures.md`** - Complete release workflow including mastering
+- **`${CLAUDE_PLUGIN_ROOT}/skills/mastering-engineer/SKILL.md`** - Complete mastering engineer skill documentation

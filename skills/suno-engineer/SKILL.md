@@ -1,6 +1,6 @@
 ---
 name: suno-engineer
-description: Constructs technical Suno style prompts for the current model family (v6, v6-wild, v6-mini), selects models and generation settings, and optimizes prompts. Use when creating or refining Suno prompts for track generation.
+description: Constructs technical Suno style prompts for the current models (v6.1, v6.1-wild, v6, v6-wild, v6-mini), selects models and generation settings, and optimizes prompts. Use when creating or refining Suno prompts for track generation.
 argument-hint: <track-file-path or "create prompt for [concept]">
 model: opus
 effort: max
@@ -17,6 +17,8 @@ allowed-tools:
 ---
 
 ## Your Task
+
+In Codex, first follow the [direct-entry guide](../../reference/runtime-compatibility.md#direct-entry-in-codex) from this installed skill's directory.
 
 **Input**: $ARGUMENTS
 
@@ -60,7 +62,7 @@ The current models follow instructions closely. Don't overthink it.
 - Say what you want directly
 - Trust the model to understand
 
-**Suno's models are the v6 family** (v6, v6-wild, v6-mini, Custom Models). The prompt surface: 1,000-char style box, 5,000-char lyrics box, 1,000-char Exclude Styles, the same structure tags and sliders — but two controls decide whether your prompt is even used as written: **Variety** (set **Off**, or Suno rewrites the Style Box) and **Max Mode** (2× credits; On for tracks over ~2:00, covers and Voices). Work in **Advanced Mode only** — Simple Mode expands supplied lyrics and hosts the multimodal features the plugin doesn't use. Model choice: [models.md](../../reference/suno/models.md); full detail: [best-practices.md § The Current Models](../../reference/suno/best-practices.md#the-current-models). When using **Voices**, drop gender/register descriptors from the style box; when using a **Custom Model**, drop generic production language.
+**Suno's models are v6.1 and the v6 family** (v6.1, v6.1-wild, v6, v6-wild, v6-mini, Custom Models). The prompt surface: 1,000-char style box, 5,000-char lyrics box, 1,000-char Exclude Styles, the same structure tags and sliders — but two controls decide whether your prompt is even used as written: **Variety** (set **Off**, or Suno rewrites the Style Box) and **Max Mode** (2× credits; On for tracks over ~2:00, covers and Voices). Work in **Advanced Mode only** — Simple Mode expands supplied lyrics and hosts the multimodal features the plugin doesn't use. Model choice: [models.md](../../reference/suno/models.md); full detail: [best-practices.md § The Current Models](../../reference/suno/best-practices.md#the-current-models). When using **Voices**, drop gender/register descriptors from the style box; when using a **Custom Model**, drop generic production language.
 
 ### Section Tags are Critical
 Structure your songs with explicit section markers:
@@ -100,7 +102,7 @@ Check for custom Suno preferences:
 
 ## Default Settings
 - Instrumental: false
-- Model: v6
+- Model: v6.1
 - Variety: Off
 - Always include: atmospheric, moody
 
@@ -181,7 +183,7 @@ driving bass, tight drums. Modern production.
 Exclusions **shift the odds** against an element — probabilistic, not a hard filter, and can't override a prompt that strongly implies the thing you're excluding.
 
 **Where they go:**
-- **Pro/Premier** → Suno's dedicated **Exclude Styles** field (Custom Mode → Advanced Options). The reliable path.
+- **Pro, Premier or Platinum** → Suno's dedicated **Exclude Styles** field (Custom Mode → Advanced Options). The reliable path.
 - **Inline `no [element]` in the Style Box does not work on v6** — a launch-week test saw "no drums" ignored (The Verge). Use the Exclude Styles field; on a plan without it, restructure the prompt to not imply the element instead.
 
 **Rules:**
@@ -205,15 +207,15 @@ Fill the track's `### Generation Settings` table (Advanced Mode → More Options
 
 | Setting | Rule |
 |---|---|
-| **Model** | `v6` for finished tracks. `v6-wild` for a first pass on an undecided sound, or on the genres where v6 is reported weak or generic — grunge, metal, alt-country, synth-pop, and any rock or era-soul vocal that keeps drifting to a stock timbre (in a seven-genre A/B, wild won on character in indie rock, R&B/soul and metal; v6 won fidelity everywhere). Then Cover the keeper on `v6` — two Generation Log rows — but treat that step as experimental: nobody has shown a Cover that keeps wild's character. `Custom: <name>` for album-wide consistency. `v6-mini` only on a Free account (its output is not releasable). |
-| **Variety** | **Off**, always, when the Style Box was engineered. Normal (the default on v6/v6-mini) lets Suno rewrite the box. State the reason in Production Notes if you ever raise it. |
-| **Max Mode** | **On** for tracks over ~2:00, any Cover, any Voice (Suno's recommendation; 20 credits instead of 10). Off for short ideas and sketches. Untested on `v6-wild` — log the result if you try it. |
+| **Model** | `v6.1` for finished tracks. `v6.1-wild` for a first pass on an undecided sound, or on the genres where v6 was reported weak or generic — grunge, metal, alt-country, synth-pop, and any rock or era-soul vocal that keeps drifting to a stock timbre (in a seven-genre A/B on v6, wild won on character in indie rock, R&B/soul and metal; v6 won fidelity everywhere; v6.1 is untested on these). Then Cover the keeper on `v6.1` — two Generation Log rows — but treat that step as experimental: nobody has shown a Cover that keeps wild's character. `v6` or `v6-wild` when the track must match an album already made on them. `Custom: <name>` for album-wide consistency. `v6-mini` only on a Free account (its output is not releasable). |
+| **Variety** | **Off**, always, when the Style Box was engineered. Normal (the default on v6/v6-mini; v6.1's is unpublished) lets Suno rewrite the box. State the reason in Production Notes if you ever raise it. |
+| **Max Mode** | **On** for tracks over ~2:00, any Cover, any Voice (Suno's recommendation; 20 credits instead of 10). Off for short ideas and sketches. Untested on `v6-wild` and `v6.1-wild` — log the result if you try it. |
 | **Vocal Gender** | From the track's vocal description; `—` when a Voice or Custom Model supplies the voice. |
-| **Duration** | `Auto` unless the track or album sets a Target Duration; Custom accepts 10 s–6:00 and hard-cuts at the value, so the lyric load must fit. |
+| **Duration** | `Auto` unless the track or album sets a Target Duration. Custom hard-cuts at the value, so the lyric load must fit. Range: 0:10–6:00 on suno.com's slider; 0:15–6:00 through Suno's MCP server (`/bitwize-music:generate` sends anything shorter as 0:15). |
 | **Weirdness / Style Influence** | 50 / 50 unless a genre range in `creative-sliders.md` says otherwise. Style Influence at 50 discards half the prompt's authority — raise it before blaming the prompt. |
 | **Audio Influence** | Only with attached audio (Cover / Voice): ~0.70–0.85 for a Voice; see the Cover / Voice Setup block. |
 
-**Generating through the Suno MCP** (`/bitwize-music:generate`): this table stays the source of truth. Model, Variety, Max Mode, Vocal Gender, Duration and the two sliders are sent as set. Variety goes as a number (Off 0 … Max 4), and Off is sent even when the row is blank — left out, Suno would apply the model's own default, Normal on v6 and v6-mini. A `Custom: <name>` model is not offered there and has to be generated on suno.com. See `${CLAUDE_PLUGIN_ROOT}/reference/suno/mcp-api-mapping.md`.
+**Generating through the Suno MCP** (`/bitwize-music:generate`): this table stays the source of truth. Model, Variety, Max Mode, Vocal Gender, Duration and the two sliders are sent as set. Variety goes as a number (Off 0 … Max 4), and Off is sent even when the row is blank — left out, Suno would apply the model's own default, Normal on v6 and v6-mini. A `Custom: <name>` model is sent too, since Suno's server began taking Custom Models (2026-11-30): the skill finds it on the Suno account by that name, among your own models and the ones shared with you, so write the name exactly as suno.com shows it. See `${CLAUDE_PLUGIN_ROOT}/reference/suno/mcp-api-mapping.md`.
 
 Never put artist names in the Style Box: v6 rewrites them and shows "Artist name '…' replaced" — the Artist Names gate still blocks.
 
@@ -266,7 +268,7 @@ Combine up to 3 genres for unique sound:
 **Fix**: State tempo (a BPM or "uptempo" / "driving"), density ("busy", "layered" / "sparse") and length in the Style Box — on Duration Auto, v6 is reported to lean slow, sparse and long whenever the brief leaves them open
 
 ### Vocal Drifts to a Generic Timbre (rock, metal, grunge, alt-country)
-**Fix**: Sharpen the vocal texture descriptor (`voice-tags.md`) and keep it first; if it still drifts, run the first pass on `v6-wild` or use a Custom Model — see § Generation Settings
+**Fix**: Sharpen the vocal texture descriptor (`voice-tags.md`) and keep it first; if it still drifts, run the first pass on `v6.1-wild` or use a Custom Model — see § Generation Settings
 
 ### Cover Drifts From the Source Melody
 **Fix**: Confirm Variety is **Off** and Max Mode **On** before touching Audio Influence — with Variety above Off the melody and structure drift; only then raise Audio Influence
@@ -290,7 +292,7 @@ Check target duration: track Target Duration → album Target Duration → genre
 **Duration control tips (especially for instrumentals/OSTs):**
 - **Section count is the primary lever** — fewer section tags = shorter track
 - **`[End]` tag** is the strongest stop signal. Place after `[Outro]` to force termination.
-- **Duration Custom** (More Options, 10 s–6:00) hard-cuts at the value and rushes lyrics that don't fit; Auto plus section count is safer for lyric tracks. Expect 2–3 generations to hit a target either way.
+- **Duration Custom** (More Options; 0:10–6:00 on suno.com, 0:15–6:00 through the MCP server) hard-cuts at the value and rushes lyrics that don't fit; Auto plus section count is safer for lyric tracks. Expect 2–3 generations to hit a target either way.
 - **Trim in post** — generate slightly long and fade/cut to exact length
 - **For very short tracks** (~1:00–1:30): `[Intro]` → `[Main Theme]` → `[End]` with Instrumental: On
 
@@ -324,7 +326,7 @@ All detailed Suno documentation in `${CLAUDE_PLUGIN_ROOT}/reference/suno/`:
 | File | Contents |
 |------|----------|
 | `best-practices.md` | Comprehensive prompting guide (v6 Update section at the top) |
-| `models.md` | Model catalog: v6 / v6-wild / v6-mini / Custom Models, defaults, when to use which |
+| `models.md` | Model catalog: v6.1 / v6.1-wild / v6 / v6-wild / v6-mini / Custom Models, defaults, when to use which |
 | `mcp-api-mapping.md` | Suno MCP server: setup, costs, how Generation Settings map to a generation |
 | `pronunciation-guide.md` | Homographs, tech terms, phonetic fixes |
 | `tips-and-tricks.md` | Troubleshooting, extending, operational tips |
@@ -374,13 +376,17 @@ Before generating, also verify the prompt itself is built for reliable output, n
 
 ## Artist/Band Name Warning
 
-**CRITICAL: NEVER use real artist or band names in Suno style prompts.**
+**Never use real artist or band names in Suno style prompts.** The Artist
+Names gate blocks them before submission. Suno itself rewrites them.
+Describe the sound you want instead.
 
-Suno rewrites them ("We don't reference artists directly, so we've replaced your prompt with similar styles you might like.") and the plugin's Artist Names gate blocks before you get that far.
+| Names to leave out | Describe the sound instead |
+|---|---|
+| Daft Punk | French house, vocoder vocals, filtered disco loops |
+| Miles Davis | Modal jazz, muted trumpet, spacious rhythm section |
 
-**Full blocklist with alternatives**: See `${CLAUDE_PLUGIN_ROOT}/reference/suno/artist-blocklist.md`
-
-**The rule:** If you find yourself typing an artist name, STOP and describe their sound instead. The blocklist has "Say Instead" alternatives for 80+ artists across all genres.
+For alternatives to more than 80 artist names, see
+`${CLAUDE_PLUGIN_ROOT}/reference/suno/artist-blocklist.md`.
 
 ---
 
